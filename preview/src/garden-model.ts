@@ -1225,7 +1225,21 @@ export function buildGardenModel(data: GardenMap): THREE.Group {
   );
 
   const estateMaterial = matte(MATERIALS.estate);
-  const gardenMaterial = matte(MATERIALS.garden);
+  const gardenMaterial = matte("#8d956c");
+  gardenMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec2 field;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nfield=position.xz;",
+      );
+    shader.fragmentShader =
+      "varying vec2 field;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\nfloat grain=fract(718.3*sin(dot(floor(field*78.),vec2(37.2,16.9))));float patchy=sin(field.x*3.8+sin(field.y*7.))+cos(field.y*4.6+sin(field.x*3.));diffuseColor.rgb*=.88+.18*grain+.065*patchy+.06*sin(field.y*21.+field.x*13.);",
+      );
+  };
   const garden = regionShapes.find((region) => region.name.includes("大观园"));
   for (const region of regionShapes) {
     if (region !== garden)
@@ -1350,6 +1364,10 @@ export function buildGardenModel(data: GardenMap): THREE.Group {
             x = a[0] + (b[0] - a[0]) * u,
             z = a[1] + (b[1] - a[1]) * u,
             p: ScenePoint = [x, z];
+          const localX = (x + 11.08) * 0.767 + (z - 12.45) * 0.642,
+            localZ = -(x + 11.08) * 0.642 + (z - 12.45) * 0.767;
+          if (localX > -2.32 && localX < 1.67 && localZ > 1.39 && localZ < 3.81)
+            continue;
           if (
             paths.some((r) => distanceToLine(p, r) < 0.41) ||
             data.gardenGeometry.footprints.some((r) =>
@@ -1890,7 +1908,7 @@ function dayBank(
     matte,
   );
   const turf = matte("#808451"),
-    shale = new THREE.DodecahedronGeometry(1, 0);
+    shale = new THREE.DodecahedronGeometry(1, 1);
   function rock(
     x: number,
     y: number,
@@ -1975,17 +1993,20 @@ function dayBank(
     q,
     [
       ...inlet,
-      [1.27, 2.38],
-      [0.94, 2.78],
-      [0.32, 2.97],
-      [-0.55, 3.29],
-      [-1.38, 3.22],
-      [-2.21, 2.85],
+      [1.31, 2.39],
+      [1.19, 2.66],
+      [0.94, 2.91],
+      [0.68, 3.23],
+      [0.45, 3.62],
+      [-0.61, 3.81],
+      [-1.38, 3.76],
+      [-2.46, 3.23],
+      [-2.35, 2.49],
     ],
-    WATER + 0.002,
-    new THREE.MeshStandardMaterial({ color: "#3c6061", roughness: 0.31 }),
+    WATER + 0.009,
+    new THREE.MeshStandardMaterial({ color: "#355c60", roughness: 0.31 }),
   );
-  addRibbon(q, inlet, 0.24, 0.128, matte("#608078"));
+  addRibbon(q, inlet, 0.19, 0.131, matte("#608078"));
   for (let i = 0; i < 35; i++) {
     const x = r() * 2.8 - 1.89,
       z = lip(x) + 0.15 + r() * 0.48;
@@ -2083,7 +2104,7 @@ function dayBank(
     },
     matte("#898d63"),
   );
-  for (let i = 0; i < 47; i++) {
+  for (let i = 0; i < 26; i++) {
     const u = 0.22 + 0.61 * r(),
       v = 0.18 + 0.61 * r(),
       x = 1.53 + 2.9 * u,
@@ -2095,11 +2116,135 @@ function dayBank(
           Math.sin(Math.PI * v) ** 1.3 *
           (0.59 + 0.16 * Math.sin(4 * x + z)),
       z,
-      0.11 + 0.23 * r(),
-      0.12 + 0.43 * r(),
+      0.1 + 0.18 * r(),
+      0.084 + 0.27 * r(),
       0.11 + 0.22 * r(),
     );
   }
+  // Low ground cover, clustered at the path shoulders, never across the paving.
+  const shrub = new THREE.IcosahedronGeometry(1, 1);
+  const palette = ["#485d3c", "#768345", "#556d45", "#889152", "#657848"].map(
+    matte,
+  );
+  const leaves: number[] = [];
+  const hues: number[] = [];
+  function tuft(x: number, z: number, y: number, size: number) {
+    for (let k = 0; k < 8; k++) {
+      const a = r() * 6.283,
+        h = size * (0.47 + 0.54 * r()),
+        X = x + size * Math.cos(a) * r(),
+        Z = z + size * Math.sin(a) * r();
+      const crown = new THREE.Mesh(shrub, palette[Math.floor(r() * 5)]);
+      crown.position.set(X, y + h * 0.25, Z);
+      crown.scale.set(h * 0.7, h * 0.52, h * 0.76);
+      crown.rotation.y = a;
+      crown.castShadow = crown.receiveShadow = true;
+      q.add(crown);
+      for (let j = 0; j < 42; j++) {
+        const t = r() * 6.28,
+          b = r() * 0.98,
+          dx = Math.cos(t),
+          dz = Math.sin(t),
+          v = h * 0.63 * b,
+          Y = y + h * (0.25 + 0.49 * Math.sqrt(1 - b * b)),
+          L = 0.028 + 0.077 * r(),
+          u = X + dx * v,
+          w = Z + dz * v,
+          co = new THREE.Color(
+            ["#788a45", "#536d3e", "#a2a659", "#617346"][j % 4],
+          );
+        leaves.push(
+          u,
+          Y,
+          w,
+          u + L * 0.5 * dx - 0.016 * dz,
+          Y + 0.032,
+          w + L * 0.5 * dz + 0.016 * dx,
+          u + L * dx,
+          Y + 0.008,
+          w + L * dz,
+        );
+        for (let l = 0; l < 3; l++) hues.push(co.r, co.g, co.b);
+      }
+    }
+  }
+  for (const [x, z, y, h] of [
+    [-2.4, -1.1, 0.09, 0.4],
+    [-2.51, -1.44, 0.1, 0.25],
+    [-2.34, 0.35, 0.08, 0.38],
+    [-2.18, 1.32, 0.1, 0.31],
+    [-1.91, 1.77, 0.18, 0.19],
+    [-1.62, 1.78, 0.19, 0.13],
+    [-0.79, 1.71, 0.19, 0.12],
+    [0.78, 1.71, 0.17, 0.13],
+    [1.44, 1.52, 0.09, 0.3],
+    [1.84, 1.31, 0.08, 0.39],
+    [1.96, 1.73, 0.08, 0.22],
+    [1.02, 2.87, 0.08, 0.31],
+    [1.24, 2.55, 0.08, 0.2],
+    [2.43, 0.16, 0.08, 0.3],
+    [2.78, -0.73, 0.26, 0.26],
+    [2.13, -2.36, 0.35, 0.26],
+    [2.22, -2.76, 0.32, 0.24],
+    [2.3, -3.14, 0.22, 0.21],
+    [1.5, -2.64, 0.09, 0.2],
+    [0.53, -2.26, 0.08, 0.19],
+    [-0.33, -2.06, 0.08, 0.32],
+    [-0.71, -2.39, 0.08, 0.18],
+    [-1.37, -2.14, 0.08, 0.27],
+    [-1.43, 0.71, 0.21, 0.14],
+    [-1.02, 0.51, 0.23, 0.16],
+    [1.32, 0.5, 0.2, 0.121],
+  ])
+    tuft(x, z, y, h);
+  const scatter = new THREE.BufferGeometry();
+  scatter.setAttribute("position", new THREE.Float32BufferAttribute(leaves, 3));
+  scatter.setAttribute("color", new THREE.Float32BufferAttribute(hues, 3));
+  scatter.computeVertexNormals();
+  const herbs = new THREE.Mesh(
+    scatter,
+    new THREE.MeshStandardMaterial({
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+  );
+  herbs.receiveShadow = true;
+  q.add(herbs);
+  // Broken, low-contrast reflections of the wall and dark foliage on the inlet.
+  const reflections: number[] = [];
+  for (let j = 0; j < 380; j++) {
+    const x = r() * 3.06 - 1.86,
+      z = lip(x) + 0.08 + r() ** 2 * 0.51,
+      d = 0.024 + r() * 0.125;
+    reflections.push(
+      x,
+      0.135,
+      z,
+      x + d,
+      0.135,
+      z + 0.009,
+      x + 0.036,
+      0.135,
+      z + 0.014 + r() * 0.017,
+    );
+  }
+  const ref = new THREE.BufferGeometry();
+  ref.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(reflections, 3),
+  );
+  q.add(
+    new THREE.Mesh(
+      ref,
+      new THREE.MeshBasicMaterial({
+        color: "#162e2a",
+        opacity: 0.23,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+  );
   const grass: number[] = [];
   for (let i = 0; i < 350; i++) {
     const x = -2 + 3.25 * r(),
