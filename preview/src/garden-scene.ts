@@ -4,7 +4,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { GardenMap } from "./garden-map";
 import { buildGardenModel, toScenePoint } from "./garden-model";
 
-export type GardenMarker = { id: string; x: number; y: number; visible: boolean };
+export type GardenMarker = {
+  id: string;
+  x: number;
+  y: number;
+  visible: boolean;
+};
 
 export type GardenScene = {
   focus(id: string | null): void;
@@ -27,7 +32,9 @@ function disposeModel(model: THREE.Object3D) {
   model.traverse((object) => {
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Line)) return;
     geometries.add(object.geometry);
-    const items = Array.isArray(object.material) ? object.material : [object.material];
+    const items = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
     for (const material of items) materials.add(material);
     if (object instanceof THREE.InstancedMesh) object.dispose();
   });
@@ -47,7 +54,7 @@ export function mountGardenScene(
   renderer.setClearColor("#ebe9de");
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -64,14 +71,14 @@ export function mountGardenScene(
   const scene = new THREE.Scene();
   const model = buildGardenModel(map);
   scene.add(model);
-  scene.add(new THREE.HemisphereLight("#fff5df", "#929a82", 2.15));
+  scene.add(new THREE.HemisphereLight("#e9f2ff", "#a39983", 1.63));
 
-  const sun = new THREE.DirectionalLight("#fff1d5", 2.3);
-  sun.position.set(-44, 92, 8);
+  const sun = new THREE.DirectionalLight("#fff0da", 2.76);
+  sun.position.set(58, 81, 57);
   sun.target.position.set(9, 0, 27);
   sun.castShadow = true;
   const shadow = sun.shadow;
-  const resolution = window.devicePixelRatio > 1.5 ? 1024 : 2048;
+  const resolution = Math.min(renderer.capabilities.maxTextureSize, 4096);
   shadow.mapSize.set(resolution, resolution);
   shadow.camera.left = -65;
   shadow.camera.right = 65;
@@ -80,12 +87,16 @@ export function mountGardenScene(
   shadow.camera.near = 10;
   shadow.camera.far = 215;
   shadow.bias = -0.00012;
-  shadow.normalBias = 0.074;
+  shadow.normalBias = 0.012;
+  shadow.bias = -0.000045;
+  shadow.radius = 2;
   scene.add(sun, sun.target);
 
   const estateBounds = new THREE.Box3().setFromObject(model);
   const gardenBounds = new THREE.Box3();
-  const garden = map.regions.find((region) => region.id === "garden" || region.name === "大观园");
+  const garden = map.regions.find(
+    (region) => region.id === "garden" || region.name === "大观园",
+  );
   if (garden) {
     for (const point of garden.points) {
       const [x, z] = toScenePoint(point);
@@ -104,14 +115,17 @@ export function mountGardenScene(
   controls.rotateSpeed = 0.62;
   controls.zoomSpeed = 0.87;
   controls.minZoom = 0.72;
-  controls.maxZoom = 4.6;
+  controls.maxZoom = 42;
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI * 0.46;
 
   const placePoints = new Map(
     map.places.map((place) => {
       const [x, z] = toScenePoint(place.point);
-      return [place.id, new THREE.Vector3(x, markerHeights.get(place.id) ?? 1.65, z)] as const;
+      return [
+        place.id,
+        new THREE.Vector3(x, markerHeights.get(place.id) ?? 1.65, z),
+      ] as const;
     }),
   );
   const anchors = [...placePoints].filter(([id]) => markerHeights.has(id));
@@ -136,23 +150,37 @@ export function mountGardenScene(
     from: THREE.Vector3;
     to: THREE.Vector3;
     offset: THREE.Vector3;
+    endOffset: THREE.Vector3;
     zoomFrom: number;
     zoomTo: number;
   } | null = null;
 
   function invalidate() {
-    if (!frame && !disposed && !lost) frame = window.requestAnimationFrame(draw);
+    if (!frame && !disposed && !lost)
+      frame = window.requestAnimationFrame(draw);
   }
 
   function draw(now: number) {
     frame = 0;
     if (disposed || lost) return;
     if (transition) {
-      const portion = Math.min(1, (now - transition.started) / 315);
+      const portion = THREE.MathUtils.clamp(
+        (now - transition.started) / 525,
+        0,
+        1,
+      );
       const ease = 1 - (1 - portion) ** 3;
       controls.target.lerpVectors(transition.from, transition.to, ease);
-      camera.position.copy(controls.target).add(transition.offset);
-      camera.zoom = THREE.MathUtils.lerp(transition.zoomFrom, transition.zoomTo, ease);
+      camera.position
+        .copy(controls.target)
+        .add(
+          projected.lerpVectors(transition.offset, transition.endOffset, ease),
+        );
+      camera.zoom = THREE.MathUtils.lerp(
+        transition.zoomFrom,
+        transition.zoomTo,
+        ease,
+      );
       camera.updateProjectionMatrix();
       controls.update();
       if (portion >= 1) transition = null;
@@ -164,10 +192,16 @@ export function mountGardenScene(
     byScreen.clear();
     for (const [id, point] of anchors) {
       projected.copy(point).project(camera);
-      const x = (projected.x + 1) * width / 2;
-      const y = (1 - projected.y) * height / 2;
-      const visible = projected.z >= -1 && projected.z <= 1
-        && x > 5 && x < width - 5 && y > 5 && y < height - 5;
+      const x = ((projected.x + 1) * width) / 2;
+      const y = ((1 - projected.y) * height) / 2;
+      const visible =
+        !(camera.zoom > 5 && id === "xiaoxiang") &&
+        projected.z >= -1 &&
+        projected.z <= 1 &&
+        x > 5 &&
+        x < width - 5 &&
+        y > 5 &&
+        y < height - 5;
       const anchor = { id, x, y, visible };
       byScreen.set(id, anchor);
       next.push(anchor);
@@ -218,13 +252,52 @@ export function mountGardenScene(
     const point = placePoints.get(id);
     if (!point) return;
     const next = aim.copy(point).setY(0.75);
+    const entrance = location.hash === "#entrance";
+    const delta = camera.position.clone().sub(controls.target);
+    const close = id === "xiaoxiang";
+    if (close) {
+      const yard = map.gardenGeometry.footprints.find(
+        (p) => p.id === "xiaoxiang-yard",
+      );
+      if (yard) {
+        const pts = yard.points.map(toScenePoint),
+          a = Math.atan2(pts[2][1] - pts[1][1], pts[2][0] - pts[1][0]);
+        const xs = pts.map((p) => p[0]),
+          zs = pts.map((p) => p[1]);
+        next.set(
+          (Math.min(...xs) + Math.max(...xs)) / 2,
+          0.43,
+          (Math.min(...zs) + Math.max(...zs)) / 2,
+        );
+        delta
+          .set(-Math.sin(a), 0.95, Math.cos(a))
+          .normalize()
+          .multiplyScalar(166);
+        if (entrance) {
+          next.x += 0.48 * Math.cos(a) + 0.91 * Math.sin(a);
+          next.z += 0.48 * Math.sin(a) - 0.91 * Math.cos(a);
+          delta
+            .set(-0.43, 0.61, -1)
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), -a)
+            .normalize()
+            .multiplyScalar(166);
+        }
+      }
+    }
     transition = {
       started: window.performance.now(),
       from: controls.target.clone(),
       to: next.clone(),
       offset: camera.position.clone().sub(controls.target),
+      endOffset: delta,
       zoomFrom: camera.zoom,
-      zoomTo: Math.max(camera.zoom, fitBounds === estateBounds ? 2.35 : 1.64),
+      zoomTo: Math.min(
+        controls.maxZoom,
+        Math.min(
+          (camera.right * 2) / (close ? 7.9 : 17),
+          (camera.top * 2) / (close ? (entrance ? 5.1 : 5.6) : 14),
+        ),
+      ),
     };
     invalidate();
   }
@@ -232,7 +305,11 @@ export function mountGardenScene(
   function zoom(factor: number) {
     if (!(factor > 0) || !Number.isFinite(factor)) return;
     transition = null;
-    camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
+    camera.zoom = THREE.MathUtils.clamp(
+      camera.zoom * factor,
+      controls.minZoom,
+      controls.maxZoom,
+    );
     camera.updateProjectionMatrix();
     invalidate();
   }
@@ -260,14 +337,18 @@ export function mountGardenScene(
   function pointerDown(event: PointerEvent) {
     transition = null;
     activePointers.add(event.pointerId);
-    tap = activePointers.size === 1 && event.button === 0
-      ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-      : null;
+    tap =
+      activePointers.size === 1 && event.button === 0
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+        : null;
     canvas.style.cursor = "grabbing";
   }
 
   function pointerMove(event: PointerEvent) {
-    if (tap?.id === event.pointerId && Math.hypot(tap.x - event.clientX, tap.y - event.clientY) > 7) {
+    if (
+      tap?.id === event.pointerId &&
+      Math.hypot(tap.x - event.clientX, tap.y - event.clientY) > 7
+    ) {
       tap = null;
     }
   }
@@ -282,7 +363,7 @@ export function mountGardenScene(
     const viewport = canvas.getBoundingClientRect();
     const x = event.clientX - viewport.left;
     const y = event.clientY - viewport.top;
-    screen.set(x * 2 / viewport.width - 1, 1 - y * 2 / viewport.height);
+    screen.set((x * 2) / viewport.width - 1, 1 - (y * 2) / viewport.height);
     raycaster.setFromCamera(screen, camera);
     const hit = raycaster.intersectObjects(selectable, true)[0];
     if (hit) {
@@ -295,7 +376,9 @@ export function mountGardenScene(
         item = item.parent;
       }
     }
-    const marker = [...byScreen.values()].find((anchor) => anchor.visible && Math.hypot(anchor.x - x, anchor.y - y) < 14);
+    const marker = [...byScreen.values()].find(
+      (anchor) => anchor.visible && Math.hypot(anchor.x - x, anchor.y - y) < 14,
+    );
     if (marker) onSelect(marker.id);
   }
 
