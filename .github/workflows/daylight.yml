@@ -1,0 +1,92 @@
+name: Daylight II
+on:
+  push:
+    branches: [garden-astra]
+    paths: [daylight.cjs, .github/workflows/daylight.yml, refine.cjs]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49247373719
+          name: relgraph-garden-astra
+          path: first
+      - name: Build from the first render
+        run: |
+          cp -r first/preview/. preview/
+          cp first/screenshots/astra-garden.png screenshots/first-garden.png
+          cp first/screenshots/astra-xiaoxiang.png screenshots/first-xiaoxiang.png
+          cp first/README.md README.md
+          node daylight.cjs
+          if test -f refine.cjs; then node refine.cjs; fi
+          npm install --ignore-scripts --no-save playwright-core@1.55.0 prettier@3.5.3
+          node_modules/.bin/prettier --write preview/src/garden-{scene,model}.ts
+          (cd preview && npm install --ignore-scripts && npm run build)
+      - name: Exercise the actual preview
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory preview &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl']});
+          try {
+            const page=await browser.newPage({viewport:{width:1365,height:900}});
+            const errors=[];
+            page.on('pageerror',e=>errors.push(String(e)));
+            page.on('console',m=>{if(m.type()==='error'&&/shader|WebGL|compile/i.test(m.text())){errors.push(m.text());console.log(m.text())}});
+            await page.goto('http://127.0.0.1:4173/');
+            const canvas=page.locator('#viewport canvas');await canvas.waitFor();
+            const settle=()=>page.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))),1150)));
+            await settle();
+            const snap=()=>canvas.screenshot({timeout:30000});
+            const shot=name=>page.screenshot({path:'screenshots/daylight-'+name+'.png'});
+            const init=await snap();await shot('garden');
+            const {x,y,width:w,height:h}=await canvas.boundingBox();
+            const drag=async()=>{await page.mouse.move(x+w*.36,y+h*.51);await page.mouse.down();await page.mouse.move(x+w*.54,y+h*.55,{steps:5});await page.mouse.up();await settle()};
+            await drag();const rotated=await snap();assert(!rotated.equals(init),'rotation');
+            await page.mouse.wheel(0,-300);await settle();assert(!(await snap()).equals(rotated),'wheel');console.log('drag and zoom passed');
+            for(const name of ['潇湘馆','怡红院','蘅芜院']){
+              await page.click('#garden');await settle();const before=await snap();
+              await page.locator('.marker').filter({hasText:name}).click();await settle();
+              assert.equal(await page.locator('#place-title').textContent(),name);assert(!(await snap()).equals(before),'focus '+name);
+              if(name==='潇湘馆'){await shot('xiaoxiang');const close=await snap();await drag();assert(!(await snap()).equals(close),'close rotation')}
+              console.log(name,'marker, title, focus passed');
+            }
+            await page.click('#estate');await settle();const estate=await snap();await page.click('#garden');await settle();assert(!(await snap()).equals(estate));assert.equal(await page.locator('#garden').getAttribute('aria-pressed'),'true');
+            await page.evaluate(()=>location.hash='entrance');await page.locator('#featured-places button').filter({hasText:'潇湘馆'}).click();await settle();await shot('entrance');
+            assert.deepEqual(errors,[]);console.log('return and entrance passed');
+            fs.appendFileSync('README.md','\n第二轮实测：Chrome 拖动、滚轮、三处标记和标题及画面变化、近景旋转、全域切回全园通过。screenshots/daylight-{garden,xiaoxiang,entrance}.png 为本轮截图；first-* 为第一轮。未测试移动端。\n');
+          } finally {await browser.close()}
+          JS
+      - name: Commit only verified deliverables to garden-astra
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md preview/src/garden-{scene,model}.ts preview/rendered/*.js screenshots/{first,daylight}-*.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'Deliver verified daylight garden, compiled modules and three views [skip ci]'
+            git push origin HEAD:refs/heads/garden-astra
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relgraph-garden-astra-v2
+          path: |
+            preview/
+            !preview/node_modules/
+            screenshots/
+            references/
+            base-map.*
+            places.csv
+            README.md
+            HANDOFF.md
+            astra.cjs
+            daylight.cjs
+          if-no-files-found: error
