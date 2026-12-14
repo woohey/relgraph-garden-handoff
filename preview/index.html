@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>大观园空间导览 · RelGraph</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/build/three.module.min.js",
+          "three/addons/": "./vendor/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <div>
+          <p class="context">RelGraph ·《红楼梦》空间导览</p>
+          <h1>大观园</h1>
+        </div>
+        <p>从园中的院落、桥梁与水系，找到书里的人物和情节。</p>
+      </header>
+      <div class="explorer">
+        <figure>
+          <div class="stage" aria-label="大观园三维场景">
+            <div class="canvas" id="viewport"></div>
+            <div class="markers" id="markers"></div>
+            <div class="toolbar" id="toolbar" role="group" aria-label="园景视角" hidden>
+              <button type="button" id="garden" aria-pressed="true">大观园</button>
+              <button type="button" id="estate" aria-pressed="false">贾府总览</button>
+              <button type="button" id="zoom-in" class="zoom" aria-label="放大">+</button>
+              <button type="button" id="zoom-out" class="zoom" aria-label="缩小">−</button>
+            </div>
+            <p class="status" id="status" role="status">正在打开三维园景…</p>
+          </div>
+          <figcaption>
+            <span>拖动旋转，滚轮或双指缩放。点选标记查看地点。</span>
+            <span>布局据《贾府平面图》复原</span>
+          </figcaption>
+        </figure>
+        <aside aria-label="大观园地点导览">
+          <section class="detail" aria-label="当前地点" aria-live="polite" aria-atomic="true">
+            <h2 id="place-title">选择地点</h2>
+            <p class="person" id="place-person" hidden></p>
+            <p id="place-note">点击园景标记或使用下方地点列表。</p>
+          </section>
+          <section aria-labelledby="places-heading">
+            <h2 class="places-heading" id="places-heading">园中地点</h2>
+            <ul class="place-list" id="featured-places"></ul>
+            <details>
+              <summary>更多地点</summary>
+              <ul class="place-list" id="other-places"></ul>
+            </details>
+          </section>
+        </aside>
+      </div>
+      <noscript><p>请启用 JavaScript 以查看园景与地点。</p></noscript>
+    </main>
+    <script type="module" src="./preview.js"></script>
+  </body>
+</html>

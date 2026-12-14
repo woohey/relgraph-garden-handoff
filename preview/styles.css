@@ -1,0 +1,61 @@
+:root {
+  --paper: #fcfaf5;
+  --ink: #24231f;
+  --subtle: #696458;
+  --line: #d9d1c1;
+  --accent: #a54132;
+  --accent-wash: #efe0db;
+  --reading: "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  color: var(--ink);
+  background: #f3f0e8;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { min-width: 0; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 25% 5%, #f8f4e9, transparent 42rem); }
+button { color: inherit; font: inherit; }
+button, summary { cursor: pointer; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+main { width: min(100%, 1380px); margin-inline: auto; padding: 27px clamp(16px, 4vw, 58px) 46px; }
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 20px 32px; margin: 12px 0 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.context { margin: 0 0 7px; color: var(--accent); font-size: 13px; letter-spacing: 0.035em; }
+h1 { margin: 0; font: 650 clamp(44px, 6vw, 76px)/1.02 var(--reading); }
+.intro > p { max-width: 25rem; margin: 0 0 3px; color: var(--subtle); font: 16px/1.65 var(--reading); }
+
+.explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 290px); align-items: start; gap: clamp(18px, 3vw, 36px); }
+figure { min-width: 0; margin: 0; }
+.stage { position: relative; isolation: isolate; width: 100%; height: clamp(510px, 71vh, 760px); overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #ebe9de; box-shadow: 0 12px 34px #3a301e14; }
+.canvas, .markers, .status { position: absolute; inset: 0; }
+.markers { pointer-events: none; }
+.status { display: grid; place-content: center; margin: 0; padding: 20px; color: var(--subtle); line-height: 1.6; text-align: center; }
+.toolbar { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 5px; pointer-events: none; }
+.toolbar button { min-height: 38px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); font-size: 13px; pointer-events: auto; }
+.toolbar button[aria-pressed="true"], .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+.toolbar .zoom { width: 38px; padding: 1px; font-size: 20px; }
+.marker { position: absolute; min-height: 28px; transform: translate(-50%, -100%); padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); font-size: 12px; font-weight: 650; white-space: nowrap; pointer-events: auto; box-shadow: 0 2px 5px #24231f1f; }
+.marker[aria-pressed="true"], .marker:hover { z-index: 1; border-color: var(--accent); color: var(--accent); }
+figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 11px 2px 0; color: var(--subtle); font-size: 12px; line-height: 1.5; }
+
+aside { min-width: 0; }
+.detail { min-height: 142px; padding: 17px 17px 20px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.detail h2, .places-heading { margin: 0; font: 650 25px/1.2 var(--reading); }
+.detail p { margin: 8px 0 0; color: var(--subtle); font-size: 13px; line-height: 1.7; }
+.detail .person { color: var(--accent); font-weight: 640; }
+.places-heading { margin: 21px 0 11px; font-size: 18px; }
+.place-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.place-list button { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); font-size: 14px; text-align: left; }
+.place-list button[aria-pressed="true"], .place-list button:hover { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
+.place-list small { color: var(--subtle); }
+summary { min-height: 44px; padding: 12px 6px; color: var(--subtle); font-size: 13px; }
+
+@media (max-width: 750px) {
+  main { padding-top: 15px; }
+  .intro { display: block; margin: 8px 0 17px; padding-bottom: 14px; }
+  .intro > p { margin-top: 9px; }
+  .explorer { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .stage { height: clamp(330px, 58svh, 500px); }
+  .toolbar { top: 8px; left: 8px; right: 8px; }
+  .detail { min-height: auto; }
+}
