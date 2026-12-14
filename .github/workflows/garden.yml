@@ -1,0 +1,83 @@
+name: Garden Astra
+on:
+  push:
+    branches: [garden-astra]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare Chromium and build
+        run: |
+          cp -r preview baseline
+          node --check astra.cjs
+          node astra.cjs
+          (cd preview && npm install --ignore-scripts && npm run build)
+          npm install --no-save playwright-core@1.55.0
+          google-chrome --version
+      - name: Test both builds and capture
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-webgl']});
+          try {
+            for(const dir of ['baseline','preview']){
+              const page=await browser.newPage({viewport:{width:1365,height:900}});
+              page.on('pageerror',e=>console.error(e));
+              await page.goto('http://127.0.0.1:4173/'+dir+'/');
+              const canvas=page.locator('#viewport canvas');
+              await canvas.waitFor();
+              await page.locator('.marker').first().waitFor({state:'attached'});
+              const settle=()=>page.evaluate(()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))),900)));
+              await settle();
+              const snap=()=>canvas.screenshot({timeout:30000});
+              const init=await snap();
+              if(dir==='preview')await page.screenshot({path:'screenshots/astra-garden.png'});
+              const {x,y,width:w,height:h}=await canvas.boundingBox();
+              await page.mouse.move(x+w*.35,y+h*.45);await page.mouse.down();await page.mouse.move(x+w*.54,y+h*.55,{steps:6});await page.mouse.up();await settle();
+              const rotated=await snap();assert(!rotated.equals(init),'rotation');
+              await page.mouse.wheel(0,-300);await settle();assert(!(await snap()).equals(rotated),'zoom');
+              console.log(dir,'rotation and wheel changed canvas');
+              for(const name of ['潇湘馆','怡红院','蘅芜院']){
+                await page.click('#garden');await settle();
+                const before=await snap();
+                const marker=page.locator('.marker').filter({hasText:name});
+                await marker.click();await settle();
+                assert.equal(await page.locator('#place-title').textContent(),name);
+                assert(!(await snap()).equals(before),'focus '+name);
+                console.log(dir,name,'marker and camera change OK');
+                if(name==='潇湘馆'&&dir==='preview')await page.screenshot({path:'screenshots/astra-xiaoxiang.png'});
+              }
+              await page.click('#garden');await settle();const garden=await snap();
+              await page.click('#estate');await settle();assert(!(await snap()).equals(garden),'estate');
+              await page.click('#garden');await settle();assert.equal(await page.locator('#garden').getAttribute('aria-pressed'),'true');
+              console.log(dir,'estate and garden OK');await page.close();
+            }
+            fs.appendFileSync('README.md','\nChromium 自动检查：基线及精修版均完成拖动和滚轮画面变化、三处标记点击与标题和画面变化、全域切换和全园按钮状态检查。未验证裸建筑射线拾取、移动端或人工视觉还原度。\n');
+          } finally {await browser.close()}
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relgraph-garden-astra
+          path: |
+            preview/
+            !preview/node_modules/
+            screenshots/
+            references/
+            base-map.*
+            places.csv
+            README.md
+            HANDOFF.md
+            astra.cjs
+          if-no-files-found: error
